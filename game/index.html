@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Last Ferry Office — an escape room</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#0d1b1e;
+    font-family:"Avenir Next","Segoe UI",system-ui,sans-serif; color:#f3e6c8; }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(120% 100% at 50% 30%, #17323a 0%, #0d1b1e 70%); }
+  #wrap { position:relative; width:min(100vw, calc(100vh * 16 / 9)); aspect-ratio:16/9; }
+  canvas#room { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:pointer; }
+  .bar { position:absolute; left:0; right:0; display:flex; align-items:center; gap:14px;
+    padding:10px 18px; pointer-events:none; }
+  #topbar { top:0; justify-content:space-between;
+    background:linear-gradient(180deg, rgba(6,18,20,.82), rgba(6,18,20,0)); }
+  #title h1 { margin:0; font-size:clamp(17px,2.2vw,27px); letter-spacing:.14em; font-weight:800; }
+  #title h1 .accent { color:#ffb45e; }
+  #title p { margin:2px 0 0; font-size:clamp(10px,1.05vw,13px); color:#bcd3d2; letter-spacing:.06em; }
+  #objective { text-align:right; }
+  #objective .label { font-size:10px; letter-spacing:.3em; color:#ffb45e; font-weight:700; }
+  #objectiveText { font-size:clamp(13px,1.5vw,18px); font-weight:700; margin-top:2px; }
+  #clockLine { font-size:12px; color:#bcd3d2; margin-top:2px; font-variant-numeric:tabular-nums; }
+  #bottombar { bottom:0; flex-direction:column; gap:7px; padding-bottom:12px;
+    background:linear-gradient(0deg, rgba(6,18,20,.88), rgba(6,18,20,0)); }
+  #message { font-size:clamp(13px,1.45vw,18px); font-weight:650; text-align:center;
+    text-shadow:0 2px 12px rgba(0,0,0,.9); min-height:1.3em; max-width:92%; }
+  #message .dim { color:#bcd3d2; font-weight:500; }
+  #inventoryRow { display:flex; align-items:center; gap:10px; pointer-events:auto; }
+  #inventoryLabel { font-size:10px; letter-spacing:.3em; color:#ffb45e; font-weight:700;
+    writing-mode:vertical-rl; transform:rotate(180deg); }
+  #inventory { display:flex; gap:8px; }
+  .slot { width:clamp(62px,7.4vw,92px); height:clamp(52px,6.2vw,72px); border-radius:12px;
+    background:rgba(10,30,34,.78); border:1.5px solid rgba(255,180,94,.35);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    cursor:pointer; transition:transform .12s, border-color .12s, background .12s; }
+  .slot .icon { font-size:clamp(18px,2.2vw,27px); line-height:1; }
+  .slot .name { font-size:clamp(8px,.85vw,10.5px); letter-spacing:.1em; font-weight:700; color:#e8dcc0; white-space:nowrap; }
+  .slot.empty { opacity:.38; cursor:default; }
+  .slot.empty .name { color:#8fa8a8; }
+  .slot.selected { border-color:#ffb45e; background:rgba(90,52,16,.85); transform:translateY(-5px);
+    box-shadow:0 8px 22px rgba(0,0,0,.5); }
+  .slot:hover:not(.empty) { border-color:rgba(255,180,94,.8); }
+  .toolBtn { pointer-events:auto; background:rgba(10,30,34,.82); color:#f3e6c8;
+    border:1.5px solid rgba(255,180,94,.45); border-radius:999px; padding:8px 16px;
+    font-size:13px; font-weight:700; cursor:pointer; letter-spacing:.05em; }
+  .toolBtn:hover { background:rgba(90,52,16,.9); }
+  #tooltip { position:absolute; pointer-events:none; background:rgba(6,18,20,.92);
+    border:1px solid rgba(255,180,94,.6); border-radius:8px; padding:5px 11px;
+    font-size:13px; font-weight:700; letter-spacing:.04em; opacity:0; transition:opacity .1s;
+    transform:translate(-50%,-140%); white-space:nowrap; z-index:5; }
+  #panel { position:absolute; top:50%; right:3.5%; transform:translateY(-50%) scale(.96);
+    width:min(360px,42%); background:linear-gradient(165deg, rgba(24,44,48,.97), rgba(12,28,32,.97));
+    border:1.5px solid rgba(255,180,94,.55); border-radius:18px; padding:20px 22px;
+    box-shadow:0 24px 60px rgba(0,0,0,.65); opacity:0; pointer-events:none;
+    transition:opacity .18s, transform .18s; z-index:6; }
+  #panel.open { opacity:1; pointer-events:auto; transform:translateY(-50%) scale(1); }
+  #panel h2 { margin:0 0 4px; font-size:20px; letter-spacing:.08em; }
+  #panel h2 .accent { color:#ffb45e; }
+  #panel .sub { font-size:13px; color:#bcd3d2; line-height:1.5; margin-bottom:14px; }
+  #panelBody { display:flex; flex-direction:column; gap:12px; }
+  #panelClose { position:absolute; top:10px; right:12px; background:none; border:none;
+    color:#bcd3d2; font-size:19px; cursor:pointer; padding:4px 8px; }
+  #panelClose:hover { color:#ffb45e; }
+  .keypadDisplay { display:flex; gap:8px; justify-content:center; }
+  .keypadDisplay .digit { width:52px; height:62px; border-radius:10px; display:flex;
+    align-items:center; justify-content:center; font-size:32px; font-weight:800;
+    background:#08161a; border:1.5px solid rgba(140,220,200,.4); color:#9fe8cf;
+    font-variant-numeric:tabular-nums; }
+  .keypadDisplay .digit.filled { border-color:#ffb45e; color:#ffd9a0; }
+  .keypadGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .keypadGrid button, .wideBtn { background:rgba(255,180,94,.12); color:#f3e6c8;
+    border:1.5px solid rgba(255,180,94,.5); border-radius:10px; padding:12px 0;
+    font-size:19px; font-weight:800; cursor:pointer; }
+  .keypadGrid button:hover, .wideBtn:hover { background:rgba(255,180,94,.32); }
+  .wideBtn { width:100%; font-size:15px; letter-spacing:.08em; }
+  .dialRing { display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:rgba(8,22,26,.7); border:1.5px solid rgba(255,180,94,.35);
+    border-radius:12px; padding:8px 12px; }
+  .dialRing.focused { border-color:#ffb45e; }
+  .dialRing .sym { font-size:30px; width:44px; text-align:center; }
+  .dialRing .symName { flex:1; font-weight:800; letter-spacing:.18em; font-size:15px; }
+  .dialRing button { background:rgba(255,180,94,.14); border:1.5px solid rgba(255,180,94,.5);
+    color:#f3e6c8; border-radius:8px; width:38px; height:38px; font-size:17px; cursor:pointer; }
+  .dialRing button:hover { background:rgba(255,180,94,.35); }
+  .notePaper { background:linear-gradient(170deg,#f0dfba,#e2cb9c); color:#43351c;
+    border-radius:6px; padding:16px 18px; font-family:Georgia,serif; font-size:15.5px;
+    line-height:1.65; box-shadow:0 10px 26px rgba(0,0,0,.45); transform:rotate(-1.2deg); }
+  .notePaper .verse { font-style:italic; }
+  .timetable { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .timetable td { padding:7px 6px; border-bottom:1px dashed rgba(255,180,94,.3); font-size:16px; }
+  .timetable td.time { font-weight:800; font-size:19px; color:#ffd9a0; }
+  .timetable tr.cancelled td { color:#e08a7a; text-decoration:line-through; }
+  .timetable tr.cancelled td.tag { text-decoration:none; font-weight:800; letter-spacing:.1em; font-size:12px; }
+  .chalk { font-family:Georgia,serif; font-style:italic; color:#cfe8d8; font-size:15px; line-height:1.55; }
+  .statsGrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .statBox { background:rgba(8,22,26,.7); border:1px solid rgba(255,180,94,.35);
+    border-radius:10px; padding:10px; text-align:center; }
+  .statBox .v { font-size:23px; font-weight:800; color:#ffd9a0; }
+  .statBox .k { font-size:10px; letter-spacing:.22em; color:#bcd3d2; margin-top:2px; }
+  #helpLine { position:absolute; left:18px; bottom:12px; font-size:11.5px; color:rgba(188,211,210,.75);
+    letter-spacing:.04em; pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wrap">
+    <canvas id="room" width="1280" height="720"></canvas>
+    <div class="bar" id="topbar">
+      <div id="title">
+        <h1>THE LAST <span class="accent">FERRY</span> OFFICE</h1>
+        <p>One locked room · three locks · the fog is coming in</p>
+      </div>
+      <div id="objective">
+        <div class="label">OBJECTIVE</div>
+        <div id="objectiveText">Find a way out before the fog bell</div>
+        <div id="clockLine">00:00 · 0 locks open</div>
+      </div>
+    </div>
+    <div id="tooltip"></div>
+    <div id="panel">
+      <button id="panelClose" aria-label="Close">✕</button>
+      <h2 id="panelTitle"></h2>
+      <div class="sub" id="panelSub"></div>
+      <div id="panelBody"></div>
+    </div>
+    <div class="bar" id="bottombar">
+      <div id="message"></div>
+      <div id="inventoryRow">
+        <div id="inventoryLabel">INVENTORY</div>
+        <div id="inventory"></div>
+        <button class="toolBtn" id="hintBtn">Hint (H)</button>
+        <button class="toolBtn" id="soundBtn">Sound on</button>
+      </div>
+    </div>
+    <div id="helpLine">Click to search · 1–6 select item · Tab + Enter inspect · Esc closes</div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
